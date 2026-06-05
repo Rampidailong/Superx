@@ -1,0 +1,734 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#f0b429">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="SuperX">
+  <title>SuperEnalotto Analyzer</title>
+  <link rel="manifest" href="manifest.json">
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+<style>
+/* ── RESET & ROOT ─────────────────────────────────────────────────── */
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+:root{
+  --bg:#06070d; --s1:#0c0e1a; --s2:#101322; --s3:#141728;
+  --b1:#1a2038; --b2:#232b4a;
+  --gold:#f0b429; --gold2:#c8880a;
+  --cyan:#00d4f5; --green:#00e87a;
+  --red:#ff3a5c; --orange:#ff7a2f;
+  --purple:#a855f7; --blue:#2060e0;
+  --t1:#dde3f5; --t2:#7a89b8; --t3:#3a4468;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bot: env(safe-area-inset-bottom, 0px);
+}
+html,body{height:100%;background:var(--bg);color:var(--t1);
+  font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;
+  font-size:14px;overflow:hidden}
+
+/* ── LAYOUT ──────────────────────────────────────────────────────── */
+#app{display:flex;flex-direction:column;height:100%;
+  padding-top:var(--safe-top);padding-bottom:var(--safe-bot)}
+
+/* ── HEADER ──────────────────────────────────────────────────────── */
+header{
+  background:var(--s1);border-bottom:1px solid var(--b1);
+  padding:10px 14px;display:flex;align-items:center;gap:10px;
+  flex-shrink:0}
+header h1{
+  font-size:16px;font-weight:700;color:var(--gold);
+  letter-spacing:.06em;flex:1}
+header h1 span{font-size:11px;color:var(--t3);display:block;font-weight:400;letter-spacing:.08em;margin-top:1px}
+#btn-load{
+  background:var(--gold);color:#000;border:none;border-radius:8px;
+  padding:8px 14px;font-size:12px;font-weight:700;cursor:pointer;
+  display:flex;align-items:center;gap:5px;white-space:nowrap;flex-shrink:0}
+#btn-load:active{background:var(--gold2)}
+
+/* ── STATUS BAR ──────────────────────────────────────────────────── */
+#status-bar{
+  background:var(--s2);border-bottom:1px solid var(--b1);
+  padding:7px 14px;font-size:11px;color:var(--t3);
+  display:flex;align-items:center;gap:8px;flex-shrink:0;min-height:34px}
+#status-dot{width:7px;height:7px;border-radius:50%;background:var(--t3);flex-shrink:0}
+#status-dot.ok{background:var(--green);box-shadow:0 0 6px var(--green)}
+#status-dot.busy{background:var(--gold);animation:blink 1s infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:.3}}
+#status-msg{flex:1}
+#status-count{color:var(--t3);font-size:10px}
+
+/* ── DRAW SELECTOR ───────────────────────────────────────────────── */
+#draw-selector{
+  background:var(--s1);border-bottom:1px solid var(--b1);
+  padding:10px 14px;display:flex;flex-direction:column;gap:8px;flex-shrink:0}
+.selector-row{display:flex;align-items:center;gap:8px}
+.nav-btn{
+  width:38px;height:38px;border-radius:8px;border:1px solid var(--b2);
+  background:var(--s3);color:var(--t1);font-size:18px;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.nav-btn:active{background:var(--b2)}
+.nav-btn:disabled{opacity:.3}
+#draw-info-box{
+  flex:1;background:var(--s3);border:1px solid var(--b2);border-radius:8px;
+  padding:7px 10px;cursor:pointer}
+#draw-title{font-size:12px;color:var(--gold);font-weight:700;letter-spacing:.04em}
+#draw-nums{font-size:12px;color:var(--t2);margin-top:2px;letter-spacing:.03em}
+#draw-select-input{
+  background:var(--s3);border:1px solid var(--b2);border-radius:8px;
+  color:var(--t1);font-size:13px;padding:7px 10px;
+  flex:1;outline:none;-webkit-appearance:none}
+#draw-select-input:focus{border-color:var(--gold)}
+
+#btn-analyze{
+  background:linear-gradient(135deg,var(--gold),var(--gold2));
+  color:#000;border:none;border-radius:10px;
+  padding:12px;font-size:14px;font-weight:700;cursor:pointer;
+  letter-spacing:.05em;width:100%;margin-top:2px}
+#btn-analyze:active{opacity:.85}
+#btn-analyze:disabled{background:var(--b1);color:var(--t3)}
+
+/* ── RESULTS (scrollable) ────────────────────────────────────────── */
+#results{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:12px}
+
+/* ── CARDS ───────────────────────────────────────────────────────── */
+.card{
+  background:var(--s1);border:1px solid var(--b1);border-radius:12px;
+  padding:12px;margin-bottom:10px}
+.card-title{
+  font-size:10px;font-weight:700;color:var(--gold);
+  letter-spacing:.12em;text-transform:uppercase;margin-bottom:10px}
+
+/* ── BALLS ───────────────────────────────────────────────────────── */
+.balls-row{display:flex;flex-wrap:wrap;gap:5px;align-items:center}
+.ball{
+  border-radius:50%;display:inline-flex;align-items:center;
+  justify-content:center;font-weight:700;flex-shrink:0;
+  font-size:11px;font-family:system-ui,sans-serif}
+.ball-lg{width:38px;height:38px;font-size:13px}
+.ball-md{width:32px;height:32px;font-size:11px}
+.ball-sm{width:26px;height:26px;font-size:10px}
+.b-gold{background:radial-gradient(circle at 33% 33%,#ffe47a,#d4880a 65%,#a06000);color:#000}
+.b-red{background:radial-gradient(circle at 33% 33%,#ff88a0,#d01840 65%,#900010);color:#fff}
+.b-blue{background:radial-gradient(circle at 33% 33%,#88c0ff,#1a50d0 65%,#0030a0);color:#fff}
+.b-cyan{background:radial-gradient(circle at 33% 33%,#80eeff,#0099cc 65%,#006688);color:#000}
+.b-orange{background:radial-gradient(circle at 33% 33%,#ffc080,#d05000 65%,#803000);color:#000}
+.b-purple{background:radial-gradient(circle at 33% 33%,#cc88ff,#8820d0 65%,#600090);color:#fff}
+.b-green{background:radial-gradient(circle at 33% 33%,#80ffcc,#00b060 65%,#006030);color:#000}
+.b-dim{background:var(--s3);color:var(--t3);border:1px solid var(--b2)}
+
+/* ── HIT BANNER ──────────────────────────────────────────────────── */
+#hit-banner{
+  border-radius:8px;padding:10px 12px;margin-bottom:10px;
+  font-size:13px;font-weight:700;text-align:center;
+  border:1px solid;display:none}
+#hit-banner.has-next{display:block}
+#hit-banner.hits0{background:rgba(58,68,104,.2);color:var(--t2);border-color:var(--b2)}
+#hit-banner.hits1{background:rgba(255,122,47,.1);color:var(--orange);border-color:rgba(255,122,47,.3)}
+#hit-banner.hits2{background:rgba(240,180,41,.1);color:var(--gold);border-color:rgba(240,180,41,.3)}
+#hit-banner.hits3{background:rgba(0,232,122,.1);color:var(--green);border-color:rgba(0,232,122,.3)}
+
+/* ── NEXT DRAW SECTION ───────────────────────────────────────────── */
+.next-row{display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap}
+.next-label{font-size:11px;color:var(--t3);flex-shrink:0}
+.arrow-lbl{font-size:16px;color:var(--t3)}
+
+/* ── GROUPS ──────────────────────────────────────────────────────── */
+.group-row{
+  display:flex;align-items:center;gap:5px;margin-bottom:6px;flex-wrap:wrap}
+.group-lbl{
+  width:40px;font-size:10px;font-weight:700;color:var(--gold);
+  letter-spacing:.06em;flex-shrink:0}
+.group-lbl.best{color:var(--green)}
+
+/* ── LEGEND ──────────────────────────────────────────────────────── */
+.legend{
+  display:flex;flex-wrap:wrap;gap:10px;padding:10px 12px;
+  background:var(--s1);border:1px solid var(--b1);border-radius:12px;
+  margin-bottom:10px}
+.leg-item{display:flex;align-items:center;gap:5px}
+.leg-lbl{font-size:10px;color:var(--t3)}
+
+/* ── EMPTY STATE ─────────────────────────────────────────────────── */
+#empty-state{
+  flex:1;display:flex;flex-direction:column;align-items:center;
+  justify-content:center;gap:12px;padding:40px;text-align:center}
+#empty-state .icon{font-size:48px;opacity:.4}
+#empty-state h2{font-size:18px;color:var(--t2);font-weight:600}
+#empty-state p{font-size:13px;color:var(--t3);line-height:1.6}
+#empty-state .hint{
+  background:rgba(240,180,41,.08);border:1px solid rgba(240,180,41,.2);
+  border-radius:8px;padding:10px 14px;font-size:12px;color:var(--gold)}
+
+/* ── PROGRESS BAR ────────────────────────────────────────────────── */
+#progress-wrap{height:3px;background:transparent;overflow:hidden;flex-shrink:0}
+#progress-bar{
+  height:100%;width:0%;
+  background:linear-gradient(90deg,var(--gold),var(--orange));
+  transition:width .3s;border-radius:2px}
+
+/* ── MODAL ───────────────────────────────────────────────────────── */
+#modal-overlay{
+  display:none;position:fixed;inset:0;background:rgba(0,0,0,.7);
+  z-index:100;align-items:flex-end;justify-content:center}
+#modal-overlay.open{display:flex}
+#modal{
+  background:var(--s1);border-radius:20px 20px 0 0;
+  padding:20px;width:100%;max-height:60vh;overflow-y:auto;
+  border-top:1px solid var(--b2)}
+#modal h3{color:var(--gold);font-size:14px;font-weight:700;
+  letter-spacing:.06em;margin-bottom:14px;text-align:center}
+.modal-item{
+  padding:12px;border-bottom:1px solid var(--b1);
+  cursor:pointer;display:flex;justify-content:space-between;
+  align-items:center}
+.modal-item:active{background:var(--s3)}
+.modal-item:last-child{border-bottom:none}
+.modal-item-left{font-size:13px;color:var(--t1);font-weight:600}
+.modal-item-right{font-size:11px;color:var(--t3)}
+#modal-close{
+  width:100%;padding:12px;background:var(--s3);border:1px solid var(--b2);
+  border-radius:10px;color:var(--t2);font-size:13px;cursor:pointer;
+  margin-top:10px}
+
+/* ── SCROLLBAR ───────────────────────────────────────────────────── */
+::-webkit-scrollbar{width:4px}
+::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:var(--b2);border-radius:2px}
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- HEADER -->
+  <header>
+    <h1>⚡ SuperEnalotto
+      <span>ANALISI 3 RIGHE</span>
+    </h1>
+    <button id="btn-load" onclick="triggerLoad()">📂 Carica</button>
+    <input type="file" id="file-input" accept=".xlsx,.xls"
+      style="display:none" onchange="onFileChange(event)">
+  </header>
+
+  <!-- PROGRESS -->
+  <div id="progress-wrap"><div id="progress-bar"></div></div>
+
+  <!-- STATUS -->
+  <div id="status-bar">
+    <div id="status-dot"></div>
+    <span id="status-msg">Carica il file Excel per iniziare</span>
+    <span id="status-count"></span>
+  </div>
+
+  <!-- EMPTY STATE (shown when no data) -->
+  <div id="empty-state">
+    <div class="icon">🎱</div>
+    <h2>SuperEnalotto Analyzer</h2>
+    <p>Carica il file <strong>super x python.xlsx</strong><br>
+       dalla memoria del telefono</p>
+    <div class="hint">
+      📁 Cartella consigliata:<br>
+      <strong>Memoria interna → Download</strong>
+    </div>
+    <p style="font-size:11px;color:var(--t3)">
+      I dati vengono salvati automaticamente.<br>
+      Non serve ricaricare il file ogni volta.
+    </p>
+  </div>
+
+  <!-- DRAW SELECTOR (hidden until data loaded) -->
+  <div id="draw-selector" style="display:none">
+    <div class="selector-row">
+      <button class="nav-btn" id="btn-prev" onclick="navDraw(-1)">◀</button>
+      <div id="draw-info-box" onclick="openModal()">
+        <div id="draw-title">—</div>
+        <div id="draw-nums">—</div>
+      </div>
+      <button class="nav-btn" id="btn-next" onclick="navDraw(+1)">▶</button>
+    </div>
+    <button id="btn-analyze" onclick="runAnalysis()">▶&nbsp; Analizza</button>
+  </div>
+
+  <!-- RESULTS -->
+  <div id="results" style="display:none">
+
+    <!-- Next draw -->
+    <div id="next-draw-card" class="card" style="display:none">
+      <div class="card-title">✓ ESTRAZIONE SUCCESSIVA REALE</div>
+      <div id="next-draw-balls" class="balls-row"></div>
+      <div id="next-draw-sub"
+        style="font-size:11px;color:var(--t3);margin-top:6px"></div>
+    </div>
+
+    <!-- Hit banner -->
+    <div id="hit-banner"></div>
+
+    <!-- Core 12 -->
+    <div class="card">
+      <div class="card-title">12 NUMERI CORE</div>
+      <div id="core-balls" class="balls-row"></div>
+    </div>
+
+    <!-- 5 Gruppi da 18 -->
+    <div class="card">
+      <div class="card-title">5 GRUPPI DA 18 NUMERI</div>
+      <div id="groups-container"></div>
+    </div>
+
+    <!-- Legenda -->
+    <div class="legend">
+      <div class="leg-item">
+        <div class="ball ball-sm b-gold"></div>
+        <span class="leg-lbl">Core 12</span>
+      </div>
+      <div class="leg-item">
+        <div class="ball ball-sm b-red"></div>
+        <span class="leg-lbl">Nell'estr. succ.</span>
+      </div>
+      <div class="leg-item">
+        <div class="ball ball-sm b-cyan"></div>
+        <span class="leg-lbl">G1</span>
+      </div>
+      <div class="leg-item">
+        <div class="ball ball-sm b-orange"></div>
+        <span class="leg-lbl">G2</span>
+      </div>
+      <div class="leg-item">
+        <div class="ball ball-sm b-purple"></div>
+        <span class="leg-lbl">G3</span>
+      </div>
+      <div class="leg-item">
+        <div class="ball ball-sm b-green"></div>
+        <span class="leg-lbl">G4</span>
+      </div>
+      <div class="leg-item">
+        <div class="ball ball-sm b-dim"></div>
+        <span class="leg-lbl">G5</span>
+      </div>
+      <div class="leg-item">
+        <div class="ball ball-sm b-blue"></div>
+        <span class="leg-lbl">Jolly</span>
+      </div>
+    </div>
+
+    <!-- Info -->
+    <div id="info-bar"
+      style="font-size:11px;color:var(--t3);text-align:center;
+             padding:8px;margin-bottom:20px"></div>
+  </div>
+
+</div><!-- #app -->
+
+<!-- DRAW PICKER MODAL -->
+<div id="modal-overlay" onclick="closeModalOutside(event)">
+  <div id="modal">
+    <h3>SELEZIONA ESTRAZIONE</h3>
+    <div id="modal-list"></div>
+    <button id="modal-close" onclick="closeModal()">Chiudi</button>
+  </div>
+</div>
+
+<script>
+// ─── STATE ────────────────────────────────────────────────────────────────────
+let draws       = [];      // [{concorso, data, numeri, jolly}]
+let targetIdx   = 0;       // current draw index
+let lastResult  = null;    // last analysis result
+const DB_NAME   = 'superx';
+const DB_STORE  = 'draws';
+const DB_KEY    = 'main';
+
+// ─── GROUP COLORS ─────────────────────────────────────────────────────────────
+const GROUP_COLORS = ['b-cyan','b-orange','b-purple','b-green','b-dim'];
+
+// ─── INIT ─────────────────────────────────────────────────────────────────────
+window.addEventListener('load', async () => {
+  registerSW();
+  const cached = await dbLoad();
+  if (cached && cached.length > 0) {
+    draws = cached;
+    onDataReady(false);
+  }
+});
+
+// ─── SERVICE WORKER ───────────────────────────────────────────────────────────
+function registerSW() {
+  if ('serviceWorker' in navigator) {
+    navigator.serviceWorker.register('sw.js').catch(() => {});
+  }
+}
+
+// ─── INDEXEDDB ────────────────────────────────────────────────────────────────
+function openDB() {
+  return new Promise((res, rej) => {
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = e => e.target.result.createObjectStore(DB_STORE);
+    req.onsuccess = e => res(e.target.result);
+    req.onerror   = () => rej(req.error);
+  });
+}
+
+async function dbSave(data) {
+  try {
+    const db = await openDB();
+    const tx = db.transaction(DB_STORE, 'readwrite');
+    tx.objectStore(DB_STORE).put(data, DB_KEY);
+    return new Promise(r => { tx.oncomplete = r; });
+  } catch(e) { console.warn('DB save failed', e); }
+}
+
+async function dbLoad() {
+  try {
+    const db = await openDB();
+    const tx = db.transaction(DB_STORE, 'readonly');
+    return new Promise((res, rej) => {
+      const req = tx.objectStore(DB_STORE).get(DB_KEY);
+      req.onsuccess = () => res(req.result);
+      req.onerror   = () => rej(req.error);
+    });
+  } catch(e) { return null; }
+}
+
+// ─── FILE LOADING ─────────────────────────────────────────────────────────────
+function triggerLoad() {
+  document.getElementById('file-input').click();
+}
+
+function onFileChange(event) {
+  const file = event.target.files[0];
+  if (!file) return;
+  setStatus('busy', `Lettura ${file.name}...`);
+  setProgress(20);
+
+  const reader = new FileReader();
+  reader.onload = e => {
+    try {
+      const wb   = XLSX.read(new Uint8Array(e.target.result), { type: 'array', cellDates: true });
+      const ws   = wb.Sheets[wb.SheetNames[0]];
+      const raw  = XLSX.utils.sheet_to_json(ws, { header: 1, defval: null });
+      const parsed = [];
+
+      for (let i = 1; i < raw.length; i++) {
+        const r = raw[i];
+        if (!r || r[0] == null) continue;
+        const nums = [r[2],r[3],r[4],r[5],r[6],r[7]]
+          .map(Number).filter(n => !isNaN(n) && n >= 1 && n <= 90);
+        if (nums.length !== 6) continue;
+        let dataStr = '';
+        if (r[1] instanceof Date) dataStr = r[1].toLocaleDateString('it-IT');
+        else if (r[1]) dataStr = String(r[1]).slice(0,10);
+        parsed.push({
+          concorso: parseInt(r[0]),
+          data:     dataStr,
+          numeri:   nums.sort((a,b) => a-b),
+          jolly:    r[8] ? parseInt(r[8]) : null,
+        });
+      }
+
+      if (parsed.length < 110) {
+        setStatus('err', `Solo ${parsed.length} estrazioni — file non valido?`);
+        setProgress(0);
+        return;
+      }
+
+      draws = parsed;
+      dbSave(draws);
+      onDataReady(true);
+      setProgress(100);
+      setTimeout(() => setProgress(0), 800);
+    } catch(err) {
+      setStatus('err', 'Errore lettura file: ' + err.message);
+      setProgress(0);
+    }
+  };
+  reader.readAsArrayBuffer(file);
+  // reset input so same file can be reloaded
+  event.target.value = '';
+}
+
+function onDataReady(isNew) {
+  targetIdx = draws.length - 1; // default: ultima estrazione
+  document.getElementById('empty-state').style.display    = 'none';
+  document.getElementById('draw-selector').style.display  = '';
+  document.getElementById('results').style.display        = 'none';
+  updateDrawInfo();
+  const n = draws.length;
+  setStatus('ok', isNew
+    ? `Caricato — ${n} estrazioni`
+    : `${n} estrazioni (dati in cache)`);
+  document.getElementById('status-count').textContent =
+    `#${draws[0].concorso} → #${draws[n-1].concorso}`;
+  document.getElementById('btn-analyze').disabled = false;
+}
+
+// ─── NAVIGATION ───────────────────────────────────────────────────────────────
+function navDraw(dir) {
+  const newIdx = targetIdx + dir;
+  if (newIdx < 100 || newIdx >= draws.length) return;
+  targetIdx = newIdx;
+  updateDrawInfo();
+  // clear results
+  document.getElementById('results').style.display = 'none';
+  lastResult = null;
+}
+
+function updateDrawInfo() {
+  if (!draws.length) return;
+  const d = draws[targetIdx];
+  const isLast = targetIdx === draws.length - 1;
+  document.getElementById('draw-title').textContent =
+    `#${d.concorso}  ·  ${d.data}` + (isLast ? '  ⚡ ULTIMA' : '');
+  document.getElementById('draw-nums').textContent =
+    d.numeri.join('  ') + (d.jolly ? `  J:${d.jolly}` : '');
+  document.getElementById('btn-prev').disabled = targetIdx <= 100;
+  document.getElementById('btn-next').disabled = isLast;
+}
+
+// ─── MODAL DRAW PICKER ────────────────────────────────────────────────────────
+function openModal() {
+  const list = document.getElementById('modal-list');
+  list.innerHTML = '';
+  // Show last 50 draws for quick pick, newest first
+  const start = Math.max(100, draws.length - 50);
+  for (let i = draws.length - 1; i >= start; i--) {
+    const d = draws[i];
+    const item = document.createElement('div');
+    item.className = 'modal-item';
+    item.innerHTML = `
+      <span class="modal-item-left">#${d.concorso}</span>
+      <span class="modal-item-right">${d.data}  ·  ${d.numeri.join(' ')}</span>`;
+    const idx = i;
+    item.onclick = () => {
+      targetIdx = idx;
+      updateDrawInfo();
+      document.getElementById('results').style.display = 'none';
+      closeModal();
+    };
+    list.appendChild(item);
+  }
+  document.getElementById('modal-overlay').classList.add('open');
+}
+
+function closeModal() {
+  document.getElementById('modal-overlay').classList.remove('open');
+}
+
+function closeModalOutside(e) {
+  if (e.target === document.getElementById('modal-overlay')) closeModal();
+}
+
+// ─── ANALYSIS ALGORITHM ───────────────────────────────────────────────────────
+function analyzeOne(targetI) {
+  const tCurr = new Set(draws[targetI].numeri);
+  const tPrev = targetI > 0 ? new Set(draws[targetI - 1].numeri) : new Set();
+
+  const scores    = new Array(91).fill(0);
+  const ctxFreq   = new Array(91).fill(0);
+  let   totalMatch = 0;
+
+  for (let j = 1; j < targetI - 1; j++) {
+    const jNums  = draws[j].numeri;
+    const ovCurr = jNums.filter(n => tCurr.has(n)).length;
+    const ovPrev = (tPrev.size > 0 && j > 0)
+      ? jNums.filter(n => tPrev.has(n)).length : 0;
+    const overlap = ovCurr * 2 + ovPrev;
+
+    if (overlap < 1) continue;
+    totalMatch++;
+
+    // 3-row context around j
+    if (j > 0)        draws[j-1].numeri.forEach(n => ctxFreq[n] += 1);
+                      jNums.forEach(n => ctxFreq[n] += 1);
+    if (j+1 < targetI) draws[j+1].numeri.forEach(n => ctxFreq[n] += 1);
+
+    // candidates = draw after j, weighted by overlap
+    if (j + 1 < targetI) {
+      draws[j+1].numeri.forEach(n => scores[n] += overlap);
+    }
+  }
+
+  // residual score from context for unseen numbers
+  if (totalMatch > 0) {
+    for (let n = 1; n <= 90; n++) {
+      if (scores[n] === 0 && ctxFreq[n] > 0) {
+        scores[n] = ctxFreq[n] * 0.1;
+      }
+    }
+    // normalize
+    const maxS = Math.max(...scores.slice(1)) || 1;
+    for (let n = 1; n <= 90; n++) scores[n] /= maxS;
+  }
+
+  // sort all 90 numbers by score descending
+  const ranked = [];
+  for (let n = 1; n <= 90; n++) ranked.push({ num: n, score: scores[n] });
+  ranked.sort((a, b) => b.score - a.score);
+
+  return {
+    concorso:   draws[targetI].concorso,
+    data:       draws[targetI].data,
+    numeri:     draws[targetI].numeri,
+    jolly:      draws[targetI].jolly,
+    totalMatch,
+    ranked,                    // all 90 sorted
+    nextDraw:   (targetI + 1 < draws.length) ? draws[targetI + 1] : null,
+  };
+}
+
+function makeGroups(ranked, nGroups = 5, groupSize = 18) {
+  // serpentine distribution: G1 gets ranks 0,5,10,15...
+  const groups = Array.from({ length: nGroups }, () => []);
+  ranked.slice(0, nGroups * groupSize).forEach(({ num }, i) => {
+    groups[i % nGroups].push(num);
+  });
+  return groups.map(g => [...g].sort((a, b) => a - b));
+}
+
+// ─── RUN ANALYSIS ─────────────────────────────────────────────────────────────
+function runAnalysis() {
+  if (!draws.length) return;
+
+  setStatus('busy', 'Analisi in corso...');
+  setProgress(30);
+  document.getElementById('btn-analyze').disabled = true;
+
+  // Defer to allow UI to update
+  setTimeout(() => {
+    try {
+      const res = analyzeOne(targetIdx);
+      lastResult = res;
+      setProgress(80);
+      renderResult(res);
+      setProgress(100);
+      setTimeout(() => setProgress(0), 600);
+      setStatus('ok',
+        `Concorso #${res.concorso}  ·  ${res.totalMatch} match storici`);
+    } catch(err) {
+      setStatus('err', 'Errore analisi: ' + err.message);
+      setProgress(0);
+    }
+    document.getElementById('btn-analyze').disabled = false;
+  }, 30);
+}
+
+// ─── RENDER RESULT ────────────────────────────────────────────────────────────
+function renderResult(res) {
+  const core12  = res.ranked.slice(0, 12).map(r => r.num);
+  const nextSet = res.nextDraw ? new Set(res.nextDraw.numeri) : new Set();
+  const hasNext = !!res.nextDraw;
+  const groups  = makeGroups(res.ranked);
+
+  // ── Next draw card ──
+  const ndCard = document.getElementById('next-draw-card');
+  const ndBalls = document.getElementById('next-draw-balls');
+  const ndSub   = document.getElementById('next-draw-sub');
+  if (hasNext) {
+    ndBalls.innerHTML = '';
+    res.nextDraw.numeri.forEach(n => {
+      ndBalls.appendChild(ball(n, 'b-red', 'ball-md'));
+    });
+    ndSub.textContent =
+      `#${res.nextDraw.concorso}  ·  ${res.nextDraw.data}`;
+    ndCard.style.display = '';
+  } else {
+    ndCard.style.display = 'none';
+  }
+
+  // ── Hit banner ──
+  const banner = document.getElementById('hit-banner');
+  if (hasNext) {
+    const hits     = core12.filter(n => nextSet.has(n)).length;
+    const hitsNums = core12.filter(n => nextSet.has(n)).join('  ');
+    banner.className = 'hit-banner has-next hits' + Math.min(hits, 3);
+    banner.style.display = '';
+    banner.textContent = hits > 0
+      ? `✓  ${hits} / 12 hit  ·  Numeri: ${hitsNums}`
+      : `○  0 / 12 hit su Core 12`;
+  } else {
+    banner.className = '';
+    banner.style.display = 'none';
+    // Show prediction notice
+    const infoEl = document.getElementById('info-bar');
+    infoEl.innerHTML =
+      `<span style="color:var(--cyan)">⚡ Previsione prossima estrazione</span><br>
+       Basata su <strong>${res.totalMatch}</strong> match storici<br>
+       Nessun confronto disponibile (ultima estrazione)`;
+  }
+
+  // ── Core 12 ──
+  const coreEl = document.getElementById('core-balls');
+  coreEl.innerHTML = '';
+  core12.forEach(n => {
+    const cls = (hasNext && nextSet.has(n)) ? 'b-red' : 'b-gold';
+    coreEl.appendChild(ball(n, cls, 'ball-lg'));
+  });
+
+  // ── Groups ──
+  const gContainer = document.getElementById('groups-container');
+  gContainer.innerHTML = '';
+  const bestGIdx = hasNext
+    ? groups.reduce((bi, g, i) =>
+        g.filter(n => nextSet.has(n)).length >
+        groups[bi].filter(n => nextSet.has(n)).length ? i : bi, 0)
+    : -1;
+
+  groups.forEach((group, gi) => {
+    const gHits = hasNext ? group.filter(n => nextSet.has(n)).length : 0;
+    const isBest = gi === bestGIdx && hasNext && gHits > 0;
+    const row = document.createElement('div');
+    row.className = 'group-row';
+
+    const lbl = document.createElement('span');
+    lbl.className = 'group-lbl' + (isBest ? ' best' : '');
+    lbl.textContent = `G${gi+1}` + (hasNext ? `  ${gHits}✓` : '');
+    row.appendChild(lbl);
+
+    group.forEach(n => {
+      let cls;
+      if (hasNext && nextSet.has(n)) cls = 'b-red';
+      else if (core12.includes(n))   cls = 'b-gold';
+      else                           cls = GROUP_COLORS[gi];
+      row.appendChild(ball(n, cls, 'ball-sm'));
+    });
+
+    gContainer.appendChild(row);
+  });
+
+  // ── Info bar ──
+  if (hasNext) {
+    const top5 = res.ranked.slice(0, 5)
+      .map(r => `${r.num}(${r.score.toFixed(2)})`).join('  ');
+    document.getElementById('info-bar').innerHTML =
+      `Match storici: <strong>${res.totalMatch}</strong>  ·  Top 5: ${top5}`;
+  }
+
+  document.getElementById('results').style.display = '';
+  // Scroll to top of results
+  document.getElementById('results').scrollTop = 0;
+}
+
+// ─── BALL FACTORY ─────────────────────────────────────────────────────────────
+function ball(num, colorCls, sizeCls) {
+  const el = document.createElement('div');
+  el.className = `ball ${sizeCls} ${colorCls}`;
+  el.textContent = num;
+  return el;
+}
+
+// ─── UI HELPERS ───────────────────────────────────────────────────────────────
+function setStatus(type, msg) {
+  const dot = document.getElementById('status-dot');
+  const txt = document.getElementById('status-msg');
+  dot.className = type === 'ok' ? 'ok' : type === 'busy' ? 'busy' : '';
+  txt.textContent = msg;
+}
+
+function setProgress(pct) {
+  document.getElementById('progress-bar').style.width = pct + '%';
+  document.getElementById('progress-wrap').style.height = pct > 0 ? '3px' : '0';
+}
+</script>
+</body>
+</html>
